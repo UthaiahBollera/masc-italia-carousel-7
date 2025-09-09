@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Image Carousel</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        /* Custom styles for the 3D carousel */
+        body {
+            font-family: 'Inter', sans-serif;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            background-color: #111827; /* bg-gray-900 */
+            perspective: 2500px;
+        }
+
+        .scene {
+            width: 740px;
+            height: 340px;
+            position: relative;
+            perspective: 2000px; 
+            transform: rotateX(-12deg); /* Static tilt is now applied here */
+            transform-style: preserve-3d; /* Ensures 3D transformations apply correctly to children */
+        }
+
+        .carousel {
+            width: 100%;
+            height: 100%;
+            position: absolute;
+            transform-style: preserve-3d;
+            transition: transform 1s cubic-bezier(0.77, 0, 0.175, 1);
+        }
+
+        .carousel-cell {
+            position: absolute;
+            width: 720px;
+            height: 320px;
+            left: 10px;
+            top: 10px;
+            border: 2px solid rgba(255, 255, 255, 0.2);
+            box-shadow: 0 15px 35px rgba(0, 0, 0, 0.5);
+            background-size: cover;
+            background-position: center;
+            opacity: 0.6;
+            transition: opacity 1s, transform 1s, box-shadow 1s;
+            backface-visibility: visible;
+            display: flex;
+            align-items: flex-end;
+            cursor: pointer;
+        }
+        
+        /* New style for the reflection */
+        .carousel-cell::after {
+            content: '';
+            position: absolute;
+            bottom: -152px;
+            left: -2px;
+            width: calc(100% + 4px);
+            height: 150px;
+            background: inherit;
+            background-position: bottom;
+            transform: scaleY(-1);
+            -webkit-mask-image: linear-gradient(to bottom, rgba(0,0,0,0.35) 0%, transparent 85%);
+            mask-image: linear-gradient(to bottom, rgba(0,0,0,0.35) 0%, transparent 85%);
+            filter: blur(5px);
+            pointer-events: none;
+        }
+
+        .carousel-cell.active {
+            opacity: 1;
+            border-color: rgba(255, 255, 255, 0.7);
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.6);
+        }
+
+        /* Styling for the content overlay */
+        .cell-content {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            padding: 24px;
+            background: linear-gradient(to top, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0) 100%);
+            color: white;
+            opacity: 0;
+            transform: translateY(20px);
+            transition: opacity 0.5s 0.3s, transform 0.5s 0.3s;
+            pointer-events: none;
+        }
+
+        .carousel-cell.active .cell-content {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        .cell-content h3 {
+            font-size: 1.75rem;
+            font-weight: 600;
+            margin-bottom: 8px;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.5);
+        }
+
+        .cell-content p {
+            font-size: 1rem;
+            font-weight: 400;
+            color: rgba(255, 255, 255, 0.85);
+            text-shadow: 0 1px 3px rgba(0,0,0,0.5);
+        }
+
+        /* Styling for navigation buttons */
+        .nav-button {
+            position: absolute;
+            top: 50%;
+            transform: translateY(-50%);
+            z-index: 10;
+            background-color: rgba(0, 0, 0, 0.5);
+            color: white;
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            border-radius: 9999px;
+            width: 48px;
+            height: 48px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: background-color 0.3s, transform 0.3s;
+        }
+
+        .nav-button:hover {
+            background-color: rgba(0, 0, 0, 0.8);
+            transform: translateY(-50%) scale(1.1);
+        }
+
+        .nav-button.prev { left: -180px; }
+        .nav-button.next { right: -180px; }
+
+        /* Adding a subtle glow effect */
+        .carousel-container::before, .carousel-container::after {
+            content: '';
+            position: absolute;
+            left: 50%;
+            top: 50%;
+            transform: translate(-50%, -50%);
+            width: 900px;
+            height: 900px;
+            background: radial-gradient(circle, rgba(251, 191, 36, 0.15) 0%, rgba(251, 191, 36, 0) 60%);
+            z-index: -1;
+            pointer-events: none;
+        }
+        .carousel-container::after {
+            width: 1100px;
+            height: 1100px;
+            background: radial-gradient(circle, rgba(234, 179, 8, 0.1) 0%, rgba(234, 179, 8, 0) 50%);
+        }
+
+        /* Drawer Styles */
+        .drawer-overlay {
+            transition: opacity 0.5s ease-in-out;
+        }
+        .drawer-overlay.active {
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        .drawer {
+            position: fixed;
+            top: 0;
+            right: 0;
+            bottom: 0;
+            width: 90%;
+            max-width: 640px; /* Increased drawer width */
+            background-color: #1f2937;
+            color: white;
+            box-shadow: -10px 0 30px rgba(0,0,0,0.5);
+            z-index: 50;
+            transform: translateX(100%);
+            transition: transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        .drawer.active {
+            transform: translateX(0);
+        }
+        
+        /* Scroll Animation Styles */
+        .scroll-animate {
+            opacity: 0;
+            transform: translateY(30px);
+            transition: opacity 0.6s ease-out, transform 0.6s ease-out;
+            transition-delay: 0.2s;
+        }
+        .scroll-animate.is-visible {
+            opacity: 1;
+            transform: translateY(0);
+        }
+    </style>
+</head>
+<body class="bg-gray-900 flex items-center justify-center min-h-screen">
+
+    <div class="carousel-container relative flex items-center justify-center">
+        <div class="nav-button prev" id="prev-button"><svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" /></svg></div>
+        <div class="scene"><div class="carousel" id="carousel"></div></div>
+        <div class="nav-button next" id="next-button"><svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" /></svg></div>
+    </div>
+
+    <div id="drawer-overlay" class="drawer-overlay fixed inset-0 bg-black bg-opacity-70 z-40 opacity-0 pointer-events-none"></div>
+
+    <div id="drawer" class="drawer">
+        <div class="relative w-full h-full">
+            <button id="close-drawer" class="absolute top-6 right-6 text-gray-400 hover:text-white transition-colors z-10">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg>
+            </button>
+            <div id="drawer-content-wrapper" class="h-full overflow-y-auto p-8 md:p-12">
+                <!-- Main Info -->
+                <div class="scroll-animate">
+                    <h2 id="drawer-title" class="text-3xl md:text-5xl font-bold mb-4 text-amber-300"></h2>
+                    <p id="drawer-description" class="text-base md:text-lg text-gray-300 max-w-3xl"></p>
+                </div>
+                <!-- Details -->
+                <div class="mt-8 scroll-animate">
+                    <h3 class="text-2xl font-semibold mb-3 text-amber-200">Details</h3>
+                    <ul class="list-disc list-inside text-gray-400 space-y-2">
+                        <li id="drawer-detail-1"></li>
+                        <li id="drawer-detail-2"></li>
+                        <li id="drawer-detail-3"></li>
+                    </ul>
+                </div>
+                <!-- Gallery -->
+                <div class="mt-8 scroll-animate">
+                    <h3 class="text-2xl font-semibold mb-4 text-amber-200">Gallery</h3>
+                    <div id="drawer-gallery" class="grid grid-cols-2 gap-4"></div>
+                </div>
+                <!-- Photographer's Notes -->
+                <div class="mt-8 scroll-animate">
+                    <h3 class="text-2xl font-semibold mb-3 text-amber-200">Photographer's Notes</h3>
+                    <p id="drawer-notes" class="text-gray-400 italic"></p>
+                </div>
+                 <!-- NEW: Behind the Lens -->
+                <div class="mt-12 scroll-animate">
+                    <h3 class="text-2xl font-semibold mb-3 text-amber-200">Behind the Lens</h3>
+                    <p id="drawer-behind-the-scenes" class="text-gray-400"></p>
+                </div>
+                <!-- NEW: Explore Similar -->
+                <div class="mt-12 scroll-animate">
+                    <h3 class="text-2xl font-semibold mb-4 text-amber-200">Explore Similar</h3>
+                    <div id="drawer-related" class="grid grid-cols-2 gap-4"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+    document.addEventListener('DOMContentLoaded', () => {
+        const carousel = document.getElementById('carousel');
+        const prevButton = document.getElementById('prev-button');
+        const nextButton = document.getElementById('next-button');
+        const drawer = document.getElementById('drawer');
+        const drawerOverlay = document.getElementById('drawer-overlay');
+        const closeDrawerButton = document.getElementById('close-drawer');
+        const drawerContentWrapper = document.getElementById('drawer-content-wrapper');
+
+        const carouselItems = [
+            {
+                imageUrl: 'https://images.unsplash.com/photo-1506748686214-e9df14d4d9d0?q=80&w=2100&auto=format&fit=crop',
+                title: 'Misty Mountains', description: 'A serene view of mountains covered in a thick blanket of mist.',
+                longDescription: 'This breathtaking photograph captures the ethereal beauty of mountain ranges awakening at dawn, where peaks emerge like islands from a sea of clouds.',
+                details: ["Location: Alps", "Time: Sunrise", "Camera: Sony A7III"],
+                notes: "Capturing this was a challenge due to the unpredictable morning mist. The key was patience and waiting for the perfect moment when the sun broke through.",
+                gallery: ['https://images.unsplash.com/photo-1483728642387-6c3bdd6c93e5', 'https://images.unsplash.com/photo-1464822759023-fed622ff2c3b'],
+                behindTheScenes: "The journey to this viewpoint began at 2 AM, involving a steep 3-hour hike in complete darkness. The reward was witnessing the world awaken from above the clouds, a truly humbling experience that makes the effort worthwhile.",
+                related: [
+                    {img: 'https://images.unsplash.com/photo-1519681393784-d120267933ba', name: 'Dolomites, Italy'},
+                    {img: 'https://images.unsplash.com/photo-1508923567004-3a6b8004f3d7', name: 'Swiss Alps'}
+                ]
+            },
+            {
+                imageUrl: 'https://images.unsplash.com/photo-1470770841072-f978cf4d019e?q=80&w=2100&auto=format&fit=crop',
+                title: 'Lakeside Cabin', description: 'An isolated cabin by a calm lake, reflecting the vibrant trees.',
+                longDescription: 'Nestled in an autumnal forest, this cozy cabin offers a perfect retreat from the hustle and bustle, with the calm lake mirroring the fiery colors of the season.',
+                details: ["Location: Canada", "Time: Afternoon", "Camera: Canon EOS R"],
+                notes: "The reflection on the water was almost perfect. I used a polarizing filter to reduce glare and enhance the colors of the autumn leaves.",
+                gallery: ['https://images.unsplash.com/photo-1505852679233-d9fd70aff56d', 'https://images.unsplash.com/photo-1440342359743-13c47b2a74b5'],
+                behindTheScenes: "This cabin is only accessible by a small boat. We spent the day paddling across the lake, enjoying the silence broken only by the sound of birds and rustling leaves. The photo was taken from the boat, gently rocking on the water.",
+                related: [
+                    {img: 'https://images.unsplash.com/photo-1465146344425-f00d5f5c8f07', name: 'Vermont, USA'},
+                    {img: 'https://images.unsplash.com/photo-1444464666168-49d633b86797', name: 'Kyoto, Japan'}
+                ]
+            },
+            {
+                imageUrl: 'https://images.unsplash.com/photo-1447752875215-b2761acb3c5d?q=80&w=2100&auto=format&fit=crop',
+                title: 'Enchanted Forest', description: 'Sunlight filtering through the dense canopy of an old forest.',
+                longDescription: 'Beams of golden sunlight pierce through the dense canopy of this ancient forest, illuminating the mossy ground and creating a truly magical atmosphere.',
+                details: ["Location: Black Forest, Germany", "Time: Morning", "Camera: Nikon Z6"],
+                notes: "The way the light rays, or 'crepuscular rays', cut through the morning fog was magical. A tripod was essential for a sharp shot in the low light.",
+                gallery: ['https://images.unsplash.com/photo-1425913397330-cf8af2ff40a1', 'https://images.unsplash.com/photo-1542273917363-3b1817469a63'],
+                behindTheScenes: "I got lost for about an hour trying to find this specific spot deep within the forest. The air was crisp and filled with the scent of pine. It felt like stepping into a fairytale, and I half expected to see woodland creatures appear.",
+                related: [
+                    {img: 'https://images.unsplash.com/photo-1588196749339-cf8b8d0a9338', name: 'Redwood National Park'},
+                    {img: 'https://images.unsplash.com/photo-1521633588224-b1a05277a052', name: 'Sequoia National Forest'}
+                ]
+            },
+            {
+                imageUrl: 'https://images.unsplash.com/photo-1469474968028-56623f02e42e?q=80&w=2100&auto=format&fit=crop',
+                title: 'Coastal Cliffs', description: 'Dramatic cliffs meeting the powerful waves of the ocean.',
+                longDescription: 'This image showcases the raw power of the ocean as its waves crash against formidable coastal cliffs, sculpted by millennia of wind and water.',
+                details: ["Location: Cliffs of Moher, Ireland", "Time: Midday", "Camera: DJI Mavic Pro"],
+                notes: "Using a drone provided a unique perspective that you can't get from the ground. It really emphasizes the scale of the cliffs against the vast ocean.",
+                gallery: ['https://images.unsplash.com/photo-1507525428034-b723a996f6ea', 'https://images.unsplash.com/photo-1513836279014-a89f7a76ae86'],
+                behindTheScenes: "Flying a drone in these windy conditions was nerve-wracking. I had to carefully pilot it to avoid strong gusts while trying to compose the perfect shot. The sound of the wind and waves was immense.",
+                related: [
+                    {img: 'https://images.unsplash.com/photo-1568910748151-7e04f0b0a1a0', name: 'Big Sur, California'},
+                    {img: 'https://images.unsplash.com/photo-1573432421523-4b6a4d4a4d2b', name: 'Great Ocean Road, Australia'}
+                ]
+            },
+            {
+                imageUrl: 'https://images.unsplash.com/photo-1501854140801-50d01698950b?q=80&w=2100&auto=format&fit=crop',
+                title: 'Winding River', description: 'A river snaking through lush green hills under a cloudy sky.',
+                longDescription: 'A silver river meanders gracefully through rolling hills of emerald green, a testament to the patient, artistic hand of nature carving its path through the land.',
+                details: ["Location: Iceland", "Time: Overcast Day", "Camera: Fujifilm X-T4"],
+                notes: "Overcast days are perfect for landscape photography like this, as the soft light prevents harsh shadows and brings out the rich, saturated colors of the terrain.",
+                gallery: ['https://images.unsplash.com/photo-1534279539033-82d2bd6853ab', 'https://images.unsplash.com/photo-1437482078695-7cb698a3b2e8'],
+                behindTheScenes: "This was taken from a high vantage point that required a bit of a climb. The landscape in Iceland is so vast and empty, it feels like another planet. You can drive for hours without seeing another person.",
+                related: [
+                    {img: 'https://images.unsplash.com/photo-1559827260-dc66b35032a5', name: 'Scottish Highlands'},
+                    {img: 'https://images.unsplash.com/photo-1554483454-70a09b332308', name: 'New Zealand Fjords'}
+                ]
+            },
+            {
+                imageUrl: 'https://images.unsplash.com/photo-1473580044384-7ba9967e16a0?q=80&w=2100&auto=format&fit=crop',
+                title: 'Golden Dunes', description: 'Sunlight casting long shadows over vast desert sand dunes.',
+                longDescription: 'This captivating image portrays the serene yet immense scale of a desert landscape at sunrise, where light and shadow play across the endless, flowing dunes.',
+                details: ["Location: Sahara Desert", "Time: Sunrise", "Camera: Leica Q2"],
+                notes: "The low angle of the sun was crucial for highlighting the texture and curves of the dunes. The color contrast between the lit and shadowed sand is what makes this shot.",
+                gallery: ['https://images.unsplash.com/photo-1542314831-068cd1dbb563', 'https://images.unsplash.com/photo-1528360983277-13d401cdc186'],
+                behindTheScenes: "Waking up before dawn in the desert is a unique experience. The silence is profound, and the temperature is surprisingly cold. As the sun rises, the sand transforms from cool purple to warm gold in minutes.",
+                related: [
+                    {img: 'https://images.unsplash.com/photo-1515938537134-3679d4a427f7', name: 'Namib Desert, Namibia'},
+                    {img: 'https://images.unsplash.com/photo-1562639522-3833d833a04a', name: 'Atacama Desert, Chile'}
+                ]
+            },
+            {
+                imageUrl: 'https://images.unsplash.com/photo-1531366936337-7c912a4589a7?q=80&w=2100&auto=format&fit=crop',
+                title: 'Aurora Dance', description: 'Vibrant green northern lights dancing in the night sky over a forest.',
+                longDescription: 'A spectacular display of the Aurora Borealis illuminates the night sky with otherworldly green and purple hues, dancing silently above a snow-dusted forest.',
+                details: ["Location: Norway", "Time: Night", "Camera: Sony A7S III"],
+                notes: "Shooting the aurora requires a long exposure and a very steady hand (or a tripod!). The real challenge is capturing the movement and vibrancy without blurring.",
+                gallery: ['https://images.unsplash.com/photo-1534447677768-be436a448017', 'https://images.unsplash.com/photo-1528722828614-77b9b83344d8'],
+                behindTheScenes: "Standing under the aurora is a surreal experience. It moves and shifts like a celestial curtain in the wind. Despite the freezing temperatures, you can't help but stand in awe for hours, mesmerized by the show.",
+                related: [
+                    {img: 'https://images.unsplash.com/photo-1508921359336-6955a04a434d', name: 'Lapland, Finland'},
+                    {img: 'https://images.unsplash.com/photo-1531366936337-7c912a4589a7', name: 'Yukon, Canada'}
+                ]
+            }
+        ];
+
+        const cellCount = carouselItems.length;
+        const theta = 360 / cellCount;
+        const radius = Math.round((720 / 2) / Math.tan(Math.PI / cellCount)) + 60;
+        let selectedIndex = 0;
+        let rotation = 0; // Tracks the continuous rotation angle
+
+        function generateCarousel() {
+            carouselItems.forEach((item, index) => {
+                const cell = document.createElement('div');
+                cell.className = 'carousel-cell';
+                cell.style.backgroundImage = `url(${item.imageUrl})`;
+                const content = document.createElement('div');
+                content.className = 'cell-content';
+                content.innerHTML = `<h3>${item.title}</h3><p>${item.description}</p>`;
+                cell.appendChild(content);
+                cell.addEventListener('click', () => {
+                    if (index === selectedIndex) {
+                        showDrawer(item);
+                    } else {
+                        // Rotate to the clicked cell via the shortest path
+                        let diff = selectedIndex - index;
+                        if (Math.abs(diff) > cellCount / 2) {
+                            diff += (diff > 0) ? -cellCount : cellCount;
+                        }
+                        rotation += diff * theta;
+                        selectedIndex = index;
+                        updateCarousel();
+                    }
+                });
+                const angle = theta * index;
+                cell.style.transform = `rotateY(${angle}deg) translateZ(${radius}px)`;
+                carousel.appendChild(cell);
+            });
+            updateCarousel();
+        }
+
+        function rotateCarousel() {
+            carousel.style.transform = `translateZ(-${radius}px) rotateY(${rotation}deg)`;
+        }
+
+        function updateCarousel() {
+            document.querySelectorAll('.carousel-cell').forEach((cell, index) => {
+                cell.classList.toggle('active', index === selectedIndex);
+            });
+            rotateCarousel();
+        }
+        
+        function setupScrollAnimations(container) {
+            const animatedElements = container.querySelectorAll('.scroll-animate');
+            const observer = new IntersectionObserver((entries) => {
+                entries.forEach(entry => {
+                    if (entry.isIntersecting) {
+                        entry.target.classList.add('is-visible');
+                    }
+                });
+            }, { root: container, threshold: 0.1 });
+            animatedElements.forEach(el => {
+                el.classList.remove('is-visible');
+                observer.observe(el);
+            });
+        }
+
+        function showDrawer(item) {
+            document.getElementById('drawer-title').textContent = item.title;
+            document.getElementById('drawer-description').textContent = item.longDescription;
+            document.getElementById('drawer-detail-1').textContent = item.details[0];
+            document.getElementById('drawer-detail-2').textContent = item.details[1];
+            document.getElementById('drawer-detail-3').textContent = item.details[2];
+            document.getElementById('drawer-notes').textContent = item.notes;
+            document.getElementById('drawer-behind-the-scenes').textContent = item.behindTheScenes;
+
+            const galleryContainer = document.getElementById('drawer-gallery');
+            galleryContainer.innerHTML = '';
+            item.gallery.forEach(imgUrl => {
+                const img = document.createElement('img');
+                img.src = imgUrl;
+                img.className = 'rounded-lg object-cover h-32 w-full transition-transform duration-300 hover:scale-105';
+                galleryContainer.appendChild(img);
+            });
+
+            const relatedContainer = document.getElementById('drawer-related');
+            relatedContainer.innerHTML = '';
+            item.related.forEach(relatedItem => {
+                const card = document.createElement('div');
+                card.className = 'relative rounded-lg overflow-hidden group cursor-pointer';
+                card.innerHTML = `
+                    <img src="${relatedItem.img}" class="h-32 w-full object-cover transition-transform duration-300 group-hover:scale-110" alt="${relatedItem.name}">
+                    <div class="absolute inset-0 bg-black bg-opacity-50 flex items-center justify-center">
+                        <p class="text-white font-semibold text-center px-2">${relatedItem.name}</p>
+                    </div>
+                `;
+                relatedContainer.appendChild(card);
+            });
+
+
+            drawerContentWrapper.scrollTop = 0;
+            drawer.classList.add('active');
+            drawerOverlay.classList.add('active');
+            
+            setTimeout(() => setupScrollAnimations(drawerContentWrapper), 50);
+        }
+
+        function hideDrawer() {
+            drawer.classList.remove('active');
+            drawerOverlay.classList.remove('active');
+        }
+
+        nextButton.addEventListener('click', () => {
+            selectedIndex = (selectedIndex + 1) % cellCount;
+            rotation -= theta;
+            updateCarousel();
+        });
+        prevButton.addEventListener('click', () => {
+            selectedIndex = (selectedIndex - 1 + cellCount) % cellCount;
+            rotation += theta;
+            updateCarousel();
+        });
+        closeDrawerButton.addEventListener('click', hideDrawer);
+        drawerOverlay.addEventListener('click', hideDrawer);
+        window.addEventListener('keydown', (e) => {
+            if (drawer.classList.contains('active')) { if(e.key === 'Escape') hideDrawer(); return; }
+            if (e.key === 'ArrowRight') nextButton.click();
+            if (e.key === 'ArrowLeft') prevButton.click();
+        });
+
+        generateCarousel();
+    });
+    </script>
+</body>
+</html>
+
